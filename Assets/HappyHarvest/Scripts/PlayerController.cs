@@ -265,7 +265,9 @@ namespace HappyHarvest
 
         bool IsMouseOverGameWindow()
         {
-            return !(0 > Input.mousePosition.x || 0 > Input.mousePosition.y || Screen.width < Input.mousePosition.x || Screen.height < Input.mousePosition.y);
+            if (Mouse.current == null) return false;
+            var mousePos = Mouse.current.position.ReadValue();
+            return !(0 > mousePos.x || 0 > mousePos.y || Screen.width < mousePos.x || Screen.height < mousePos.y);
         } 
 
         void SetLookDirectionFrom(Vector2 direction)

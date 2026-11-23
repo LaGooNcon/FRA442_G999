@@ -1,8 +1,9 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 [RequireComponent(typeof(BoxCollider2D))]
-public class ChickenCoop : MonoBehaviour
+public class ChickenCoop : MonoBehaviour, IPointerClickHandler
 {
     [Header("Egg Production")]
     public float secondsPerEgg = 3f;
@@ -32,7 +33,7 @@ public class ChickenCoop : MonoBehaviour
         }
     }
 
-    private void OnMouseDown()
+    public void OnPointerClick(PointerEventData eventData)
     {
         CollectEggs();
     }

@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 public enum PlotState
 {
@@ -8,7 +9,7 @@ public enum PlotState
 }
 
 [RequireComponent(typeof(SpriteRenderer), typeof(BoxCollider2D))]
-public class FarmPlot : MonoBehaviour
+public class FarmPlot : MonoBehaviour, IPointerClickHandler
 {
     [Header("Crop Settings")]
     public float growDuration = 5f;
@@ -43,7 +44,7 @@ public class FarmPlot : MonoBehaviour
         }
     }
 
-    private void OnMouseDown()
+    public void OnPointerClick(PointerEventData eventData)
     {
         if (FarmManager.Instance == null) return;
 
