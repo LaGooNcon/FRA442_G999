@@ -1,0 +1,232 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+[Serializable]
+public class FarmSaveData
+{
+    public int currentDay = 1;
+    public int money = 100;
+    public int riceCount = 0;
+    public int eggCount = 0;
+    public int totalRevenueEarned = 0;
+    public int riceSellPrice = 15;
+    public int eggSellPrice = 25;
+
+    public int unlockedPlotCount = 1;
+    public int cropUpgradeLevel = 1;
+    public int coopUpgradeLevel = 1;
+    public bool isBotUnlocked = false;
+    public int botUpgradeLevel = 1;
+
+    public int currentMissionIndex = 0;
+    public bool tycoonVictoryShown = false;
+    public bool hasEverRunBot = false;
+    public bool botWasRunning = false;
+
+    public List<CodeBlockInstruction> savedProgram = new List<CodeBlockInstruction>();
+}
+
+public class SaveManager : MonoBehaviour
+{
+    public static SaveManager Instance { get; private set; }
+
+    [Header("Settings")]
+    public bool autoLoadOnStart = false;
+    public bool autoSaveEachNewDay = true;
+
+    public string SaveFilePath => Path.Combine(Application.persistentDataPath, "fibo_farm_save.json");
+
+    public event Action OnSaveStateChanged;
+
+    private void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(this);
+            return;
+        }
+        Instance = this;
+    }
+
+    private void OnEnable()
+    {
+        if (DayCycleManager.Instance != null)
+        {
+            DayCycleManager.Instance.OnDayStarted -= HandleDayStarted;
+            DayCycleManager.Instance.OnDayStarted += HandleDayStarted;
+        }
+    }
+
+    private void Start()
+    {
+        if (DayCycleManager.Instance != null)
+        {
+            DayCycleManager.Instance.OnDayStarted -= HandleDayStarted;
+            DayCycleManager.Instance.OnDayStarted += HandleDayStarted;
+        }
+
+        if (autoLoadOnStart && HasSaveFile())
+        {
+            LoadGame();
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (DayCycleManager.Instance != null)
+        {
+            DayCycleManager.Instance.OnDayStarted -= HandleDayStarted;
+        }
+    }
+
+    private void HandleDayStarted(int day)
+    {
+        if (autoSaveEachNewDay && day > 1)
+        {
+            SaveGame();
+        }
+    }
+
+    public bool HasSaveFile()
+    {
+        return File.Exists(SaveFilePath);
+    }
+
+    public string GetSaveSummaryText()
+    {
+        if (!HasSaveFile()) return "No Saved Farm Yet (Auto-saves each new day)";
+        try
+        {
+            string json = File.ReadAllText(SaveFilePath);
+            FarmSaveData data = JsonUtility.FromJson<FarmSaveData>(json);
+            if (data == null) return "Save File unreadable";
+            return $"Saved Farm: Day {data.currentDay}  |  Money: ${data.money}  |  Plots: {data.unlockedPlotCount}/6";
+        }
+        catch
+        {
+            return "Saved Farm available";
+        }
+    }
+
+    public bool SaveGame()
+    {
+        var fm = FarmManager.Instance;
+        var sm = ShopManager.Instance;
+        var dc = DayCycleManager.Instance;
+        var mm = MissionManager.Instance;
+        var bot = FarmBotController.Instance;
+        if (fm == null || sm == null || dc == null) return false;
+
+        var data = new FarmSaveData
+        {
+            currentDay = dc.CurrentDay,
+            money = fm.money,
+            riceCount = fm.riceCount,
+            eggCount = fm.eggCount,
+            totalRevenueEarned = fm.TotalRevenueEarned,
+            riceSellPrice = fm.riceSellPrice,
+            eggSellPrice = fm.eggSellPrice,
+
+            unlockedPlotCount = sm.UnlockedPlotCount,
+            cropUpgradeLevel = sm.CropUpgradeLevel,
+            coopUpgradeLevel = sm.CoopUpgradeLevel,
+            isBotUnlocked = sm.IsBotUnlocked,
+            botUpgradeLevel = sm.BotUpgradeLevel,
+
+            currentMissionIndex = mm != null ? mm.CurrentMissionIndex : 0,
+            tycoonVictoryShown = mm != null && mm.TycoonVictoryShown,
+            hasEverRunBot = bot != null && bot.HasEverRunBot,
+            botWasRunning = bot != null && bot.IsRunning,
+            savedProgram = new List<CodeBlockInstruction>()
+        };
+
+        if (bot != null && bot.program != null)
+        {
+            for (int i = 0; i < bot.program.Count; i++)
+            {
+                data.savedProgram.Add(bot.program[i].Clone());
+            }
+        }
+
+        string json = JsonUtility.ToJson(data, true);
+        File.WriteAllText(SaveFilePath, json);
+        OnSaveStateChanged?.Invoke();
+        return true;
+    }
+
+    public bool LoadGame()
+    {
+        if (!HasSaveFile()) return false;
+
+        string json = File.ReadAllText(SaveFilePath);
+        FarmSaveData data = JsonUtility.FromJson<FarmSaveData>(json);
+        if (data == null) return false;
+
+        if (ShopManager.Instance != null)
+        {
+            ShopManager.Instance.ApplyLoadedState(
+                data.unlockedPlotCount,
+                data.cropUpgradeLevel,
+                data.coopUpgradeLevel,
+                data.isBotUnlocked,
+                data.botUpgradeLevel
+            );
+        }
+
+        if (MissionManager.Instance != null)
+        {
+            MissionManager.Instance.ApplyLoadedState(data.currentMissionIndex, data.tycoonVictoryShown);
+        }
+
+        if (DayCycleManager.Instance != null)
+        {
+            bool prevAutoSave = autoSaveEachNewDay;
+            autoSaveEachNewDay = false;
+            DayCycleManager.Instance.StartDay(Mathf.Max(1, data.currentDay));
+            autoSaveEachNewDay = prevAutoSave;
+        }
+
+        if (FarmManager.Instance != null)
+        {
+            FarmManager.Instance.ApplyLoadedEconomy(data.money, data.riceCount, data.eggCount, data.totalRevenueEarned);
+            FarmManager.Instance.SetMarketPrices(data.riceSellPrice, data.eggSellPrice);
+        }
+
+        if (FarmBotController.Instance != null)
+        {
+            FarmBotController.Instance.ApplyLoadedProgram(data.savedProgram, data.hasEverRunBot);
+            FarmBotController.Instance.SyncUnlockVisuals();
+            if (data.isBotUnlocked && data.botWasRunning)
+            {
+                FarmBotController.Instance.StartProgram();
+            }
+        }
+
+        if (MissionManager.Instance != null)
+        {
+            MissionManager.Instance.CheckMissionProgress();
+        }
+
+        OnSaveStateChanged?.Invoke();
+        return true;
+    }
+
+    public void DeleteSaveFile()
+    {
+        if (File.Exists(SaveFilePath))
+        {
+            File.Delete(SaveFilePath);
+        }
+        OnSaveStateChanged?.Invoke();
+    }
+
+    public void StartFreshNewGame()
+    {
+        DeleteSaveFile();
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+}
