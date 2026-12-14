@@ -5,20 +5,48 @@ public class MarketManager : MonoBehaviour
 {
     public static MarketManager Instance { get; private set; }
 
-    [Header("Base Prices (Day 1)")]
-    public int baseRicePrice = 15;
-    public int baseEggPrice = 25;
+    [Header("Base Seed Prices (Day 1)")]
+    public int baseRiceSeedPrice = 5;
+    public int baseCornSeedPrice = 14;
+    public int baseDurianSeedPrice = 35;
 
-    [Header("Daily Price Range (Day 2+)")]
-    public int riceMinPrice = 10;
-    public int riceMaxPrice = 24;
-    public int eggMinPrice = 18;
-    public int eggMaxPrice = 36;
+    [Header("Daily Seed Price Ranges (Day 2+)")]
+    public int riceSeedMin = 3, riceSeedMax = 8;
+    public int cornSeedMin = 10, cornSeedMax = 20;
+    public int durianSeedMin = 25, durianSeedMax = 50;
+
+    [Header("Base Produce Sell Prices (Day 1)")]
+    public int baseRicePrice = 16;
+    public int baseCornPrice = 38;
+    public int baseDurianPrice = 95;
+    public int baseEggPrice = 25;
+    public int baseMilkPrice = 55;
+
+    [Header("Daily Produce Sell Ranges (Day 2+)")]
+    public int riceMinPrice = 12, riceMaxPrice = 24;
+    public int cornMinPrice = 28, cornMaxPrice = 52;
+    public int durianMinPrice = 75, durianMaxPrice = 135;
+    public int eggMinPrice = 18, eggMaxPrice = 36;
+    public int milkMinPrice = 42, milkMaxPrice = 75;
+
+    public int CurrentRiceSeedPrice { get; private set; }
+    public int CurrentCornSeedPrice { get; private set; }
+    public int CurrentDurianSeedPrice { get; private set; }
+    public int PrevRiceSeedPrice { get; private set; }
+    public int PrevCornSeedPrice { get; private set; }
+    public int PrevDurianSeedPrice { get; private set; }
 
     public int CurrentRicePrice { get; private set; }
+    public int CurrentCornPrice { get; private set; }
+    public int CurrentDurianPrice { get; private set; }
     public int CurrentEggPrice { get; private set; }
+    public int CurrentMilkPrice { get; private set; }
+
     public int PreviousRicePrice { get; private set; }
+    public int PreviousCornPrice { get; private set; }
+    public int PreviousDurianPrice { get; private set; }
     public int PreviousEggPrice { get; private set; }
+    public int PreviousMilkPrice { get; private set; }
 
     public event Action OnMarketPricesChanged;
 
@@ -32,11 +60,20 @@ public class MarketManager : MonoBehaviour
             return;
         }
         Instance = this;
+        ResetToBasePrices();
+    }
 
-        CurrentRicePrice = baseRicePrice;
-        CurrentEggPrice = baseEggPrice;
-        PreviousRicePrice = baseRicePrice;
-        PreviousEggPrice = baseEggPrice;
+    private void ResetToBasePrices()
+    {
+        CurrentRiceSeedPrice = PrevRiceSeedPrice = baseRiceSeedPrice;
+        CurrentCornSeedPrice = PrevCornSeedPrice = baseCornSeedPrice;
+        CurrentDurianSeedPrice = PrevDurianSeedPrice = baseDurianSeedPrice;
+
+        CurrentRicePrice = PreviousRicePrice = baseRicePrice;
+        CurrentCornPrice = PreviousCornPrice = baseCornPrice;
+        CurrentDurianPrice = PreviousDurianPrice = baseDurianPrice;
+        CurrentEggPrice = PreviousEggPrice = baseEggPrice;
+        CurrentMilkPrice = PreviousMilkPrice = baseMilkPrice;
     }
 
     private void OnEnable()
@@ -74,10 +111,7 @@ public class MarketManager : MonoBehaviour
         initialized = true;
         if (day <= 1)
         {
-            PreviousRicePrice = baseRicePrice;
-            PreviousEggPrice = baseEggPrice;
-            CurrentRicePrice = baseRicePrice;
-            CurrentEggPrice = baseEggPrice;
+            ResetToBasePrices();
             ApplyPricesToFarmManager();
             return;
         }
@@ -87,16 +121,45 @@ public class MarketManager : MonoBehaviour
 
     public void RollNewDayPrices()
     {
+        PrevRiceSeedPrice = CurrentRiceSeedPrice;
+        PrevCornSeedPrice = CurrentCornSeedPrice;
+        PrevDurianSeedPrice = CurrentDurianSeedPrice;
+
+        CurrentRiceSeedPrice = RollDifferentPrice(PrevRiceSeedPrice, riceSeedMin, riceSeedMax);
+        CurrentCornSeedPrice = RollDifferentPrice(PrevCornSeedPrice, cornSeedMin, cornSeedMax);
+        CurrentDurianSeedPrice = RollDifferentPrice(PrevDurianSeedPrice, durianSeedMin, durianSeedMax);
+
         PreviousRicePrice = CurrentRicePrice;
+        PreviousCornPrice = CurrentCornPrice;
+        PreviousDurianPrice = CurrentDurianPrice;
         PreviousEggPrice = CurrentEggPrice;
+        PreviousMilkPrice = CurrentMilkPrice;
 
         CurrentRicePrice = RollDifferentPrice(PreviousRicePrice, riceMinPrice, riceMaxPrice);
+        CurrentCornPrice = RollDifferentPrice(PreviousCornPrice, cornMinPrice, cornMaxPrice);
+        CurrentDurianPrice = RollDifferentPrice(PreviousDurianPrice, durianMinPrice, durianMaxPrice);
         CurrentEggPrice = RollDifferentPrice(PreviousEggPrice, eggMinPrice, eggMaxPrice);
+        CurrentMilkPrice = RollDifferentPrice(PreviousMilkPrice, milkMinPrice, milkMaxPrice);
 
         ApplyPricesToFarmManager();
     }
 
-    private int RollDifferentPrice(int previous, int minInclusive, int maxInclusive)
+    public void ApplyLoadedPrices(int rSeed, int cSeed, int dSeed, int rSell, int cSell, int dSell, int eSell, int mSell)
+    {
+        CurrentRiceSeedPrice = PrevRiceSeedPrice = Mathf.Max(1, rSeed);
+        CurrentCornSeedPrice = PrevCornSeedPrice = Mathf.Max(1, cSeed);
+        CurrentDurianSeedPrice = PrevDurianSeedPrice = Mathf.Max(1, dSeed);
+
+        CurrentRicePrice = PreviousRicePrice = Mathf.Max(1, rSell);
+        CurrentCornPrice = PreviousCornPrice = Mathf.Max(1, cSell);
+        CurrentDurianPrice = PreviousDurianPrice = Mathf.Max(1, dSell);
+        CurrentEggPrice = PreviousEggPrice = Mathf.Max(1, eSell);
+        CurrentMilkPrice = PreviousMilkPrice = Mathf.Max(1, mSell);
+
+        ApplyPricesToFarmManager();
+    }
+
+    private static int RollDifferentPrice(int previous, int minInclusive, int maxInclusive)
     {
         int low = Mathf.Min(minInclusive, maxInclusive);
         int high = Mathf.Max(minInclusive, maxInclusive);
@@ -114,14 +177,35 @@ public class MarketManager : MonoBehaviour
     {
         if (FarmManager.Instance != null)
         {
-            FarmManager.Instance.SetMarketPrices(CurrentRicePrice, CurrentEggPrice);
+            FarmManager.Instance.SetAllMarketPrices(
+                CurrentRiceSeedPrice, CurrentCornSeedPrice, CurrentDurianSeedPrice,
+                CurrentRicePrice, CurrentCornPrice, CurrentDurianPrice,
+                CurrentEggPrice, CurrentMilkPrice
+            );
         }
 
         OnMarketPricesChanged?.Invoke();
     }
 
+    public string GetSeedTrendSymbol(CropType type) => type switch
+    {
+        CropType.Rice => GetTrendSymbol(CurrentRiceSeedPrice, PrevRiceSeedPrice),
+        CropType.Corn => GetTrendSymbol(CurrentCornSeedPrice, PrevCornSeedPrice),
+        CropType.Durian => GetTrendSymbol(CurrentDurianSeedPrice, PrevDurianSeedPrice),
+        _ => ""
+    };
+
+    public string GetCropTrendSymbol(CropType type) => type switch
+    {
+        CropType.Rice => GetTrendSymbol(CurrentRicePrice, PreviousRicePrice),
+        CropType.Corn => GetTrendSymbol(CurrentCornPrice, PreviousCornPrice),
+        CropType.Durian => GetTrendSymbol(CurrentDurianPrice, PreviousDurianPrice),
+        _ => ""
+    };
+
     public string GetRiceTrendSymbol() => GetTrendSymbol(CurrentRicePrice, PreviousRicePrice);
     public string GetEggTrendSymbol() => GetTrendSymbol(CurrentEggPrice, PreviousEggPrice);
+    public string GetMilkTrendSymbol() => GetTrendSymbol(CurrentMilkPrice, PreviousMilkPrice);
 
     private static string GetTrendSymbol(int current, int previous)
     {

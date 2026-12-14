@@ -109,11 +109,11 @@ public class MissionManager : MonoBehaviour
     {
         return index switch
         {
-            0 => fm.money >= 150,
+            0 => fm.money >= 180,
             1 => sm.UnlockedPlotCount >= 3,
             2 => sm.IsBotUnlocked && bot != null && (bot.IsRunning || bot.HasEverRunBot),
-            3 => sm.UnlockedPlotCount >= 6 && sm.CoopUpgradeLevel >= 3,
-            4 => fm.money >= 1000,
+            3 => sm.IsCowUnlocked && sm.UnlockedPlotCount >= 5,
+            4 => fm.money >= 1200,
             _ => false
         };
     }
@@ -136,12 +136,12 @@ public class MissionManager : MonoBehaviour
 
         return CurrentMissionIndex switch
         {
-            0 => $"Goal 1/5: Reach $150 (${fm.money}/$150)  [+$40]",
-            1 => $"Goal 2/5: Unlock 3 Plots ({sm.UnlockedPlotCount}/3)  [+$60]",
-            2 => $"Goal 3/5: Unlock & Run FIBO Bot  [+$80]",
-            3 => $"Goal 4/5: 6 Plots ({sm.UnlockedPlotCount}/6) & Coop Lv.3 ({sm.CoopUpgradeLevel}/3)  [+$150]",
-            4 => $"Final Goal: 5G Tycoon $1,000 (${fm.money}/$1000)",
-            _ => $"5G FARM TYCOON  |  Endless Sales: ${fm.TotalRevenueEarned}"
+            0 => $"Goal 1/5: Reach $180 (${fm.money}/$180) [+$40]",
+            1 => $"Goal 2/5: Unlock 3 Plots ({sm.UnlockedPlotCount}/3) [+$60]",
+            2 => $"Goal 3/5: Unlock & Run FIBO Bot [+$80]",
+            3 => $"Goal 4/5: Own Cow ({(sm.IsCowUnlocked ? 1 : 0)}/1) & 5 Plots ({sm.UnlockedPlotCount}/5) [+$150]",
+            4 => $"Final Goal: 5G Tycoon $1,200 (${fm.money}/$1200)",
+            _ => $"5G FARM TYCOON | Sales: ${fm.TotalRevenueEarned}"
         };
     }
 

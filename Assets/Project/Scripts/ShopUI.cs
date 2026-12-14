@@ -4,12 +4,22 @@ using UnityEngine;
 using UnityEngine.UI;
 
 [Serializable]
-public class ShopItemRowRefs
+public class SeedShopRowRefs
 {
     public TMP_Text titleText;
-    public TMP_Text descriptionText;
-    public Button buyButton;
-    public TMP_Text buyButtonText;
+    public TMP_Text detailText;
+    public Button buy1Button;
+    public TMP_Text buy1ButtonText;
+    public Button buy5Button;
+    public TMP_Text buy5ButtonText;
+}
+
+[Serializable]
+public class ProduceSellRowRefs
+{
+    public TMP_Text infoText;
+    public Button sellButton;
+    public TMP_Text sellButtonText;
 }
 
 public class ShopUI : MonoBehaviour
@@ -21,12 +31,23 @@ public class ShopUI : MonoBehaviour
     public TMP_Text headerBalanceText;
     public Button closeButton;
 
-    [Header("Upgrade Rows")]
-    public ShopItemRowRefs plotRow;
-    public ShopItemRowRefs cropRow;
-    public ShopItemRowRefs coopRow;
-    public ShopItemRowRefs botUnlockRow;
-    public ShopItemRowRefs botUpgradeRow;
+    [Header("Left Column: Buy Seeds & Livestock")]
+    public SeedShopRowRefs riceSeedRow;
+    public SeedShopRowRefs cornSeedRow;
+    public SeedShopRowRefs durianSeedRow;
+
+    public TMP_Text cowTitleText;
+    public TMP_Text cowDetailText;
+    public Button buyCowButton;
+    public TMP_Text buyCowButtonText;
+
+    [Header("Right Column: Sell Produce")]
+    public ProduceSellRowRefs riceSellRow;
+    public ProduceSellRowRefs cornSellRow;
+    public ProduceSellRowRefs durianSellRow;
+    public ProduceSellRowRefs eggSellRow;
+    public ProduceSellRowRefs milkSellRow;
+    public Button sellAllProduceButton;
 
     private void Awake()
     {
@@ -47,10 +68,7 @@ public class ShopUI : MonoBehaviour
     {
         WireButtons();
         SubscribeEvents();
-        if (panelRoot != null)
-        {
-            panelRoot.SetActive(false);
-        }
+        if (panelRoot != null) panelRoot.SetActive(false);
     }
 
     private void OnDisable()
@@ -59,6 +77,8 @@ public class ShopUI : MonoBehaviour
             FarmManager.Instance.OnDataChanged -= RefreshShopUI;
         if (ShopManager.Instance != null)
             ShopManager.Instance.OnShopStateChanged -= RefreshShopUI;
+        if (MarketManager.Instance != null)
+            MarketManager.Instance.OnMarketPricesChanged -= RefreshShopUI;
         if (DayCycleManager.Instance != null)
             DayCycleManager.Instance.OnDayEnded -= HandleDayEnded;
     }
@@ -67,22 +87,53 @@ public class ShopUI : MonoBehaviour
     {
         if (closeButton != null)
         {
-            closeButton.onClick.RemoveListener(CloseShop);
+            closeButton.onClick.RemoveAllListeners();
             closeButton.onClick.AddListener(CloseShop);
         }
 
-        WireRowButton(plotRow, () => ShopManager.Instance?.TryBuyNextPlot());
-        WireRowButton(cropRow, () => ShopManager.Instance?.TryBuyCropUpgrade());
-        WireRowButton(coopRow, () => ShopManager.Instance?.TryBuyCoopUpgrade());
-        WireRowButton(botUnlockRow, () => ShopManager.Instance?.TryUnlockBot());
-        WireRowButton(botUpgradeRow, () => ShopManager.Instance?.TryBuyBotUpgrade());
+        WireSeedRow(riceSeedRow, CropType.Rice);
+        WireSeedRow(cornSeedRow, CropType.Corn);
+        WireSeedRow(durianSeedRow, CropType.Durian);
+
+        if (buyCowButton != null)
+        {
+            buyCowButton.onClick.RemoveAllListeners();
+            buyCowButton.onClick.AddListener(() => ShopManager.Instance?.TryUnlockCowBarn());
+        }
+
+        WireSellRow(riceSellRow, () => FarmManager.Instance?.SellAllRice());
+        WireSellRow(cornSellRow, () => FarmManager.Instance?.SellAllCorn());
+        WireSellRow(durianSellRow, () => FarmManager.Instance?.SellAllDurian());
+        WireSellRow(eggSellRow, () => FarmManager.Instance?.SellAllEggs());
+        WireSellRow(milkSellRow, () => FarmManager.Instance?.SellAllMilk());
+
+        if (sellAllProduceButton != null)
+        {
+            sellAllProduceButton.onClick.RemoveAllListeners();
+            sellAllProduceButton.onClick.AddListener(() => FarmManager.Instance?.SellAllProduce());
+        }
     }
 
-    private static void WireRowButton(ShopItemRowRefs row, Action onClick)
+    private static void WireSeedRow(SeedShopRowRefs row, CropType type)
     {
-        if (row == null || row.buyButton == null) return;
-        row.buyButton.onClick.RemoveAllListeners();
-        row.buyButton.onClick.AddListener(() => onClick?.Invoke());
+        if (row == null) return;
+        if (row.buy1Button != null)
+        {
+            row.buy1Button.onClick.RemoveAllListeners();
+            row.buy1Button.onClick.AddListener(() => FarmManager.Instance?.TryBuySeed(type, 1));
+        }
+        if (row.buy5Button != null)
+        {
+            row.buy5Button.onClick.RemoveAllListeners();
+            row.buy5Button.onClick.AddListener(() => FarmManager.Instance?.TryBuySeed(type, 5));
+        }
+    }
+
+    private static void WireSellRow(ProduceSellRowRefs row, Action action)
+    {
+        if (row == null || row.sellButton == null) return;
+        row.sellButton.onClick.RemoveAllListeners();
+        row.sellButton.onClick.AddListener(() => action?.Invoke());
     }
 
     private void SubscribeEvents()
@@ -97,6 +148,11 @@ public class ShopUI : MonoBehaviour
             ShopManager.Instance.OnShopStateChanged -= RefreshShopUI;
             ShopManager.Instance.OnShopStateChanged += RefreshShopUI;
         }
+        if (MarketManager.Instance != null)
+        {
+            MarketManager.Instance.OnMarketPricesChanged -= RefreshShopUI;
+            MarketManager.Instance.OnMarketPricesChanged += RefreshShopUI;
+        }
         if (DayCycleManager.Instance != null)
         {
             DayCycleManager.Instance.OnDayEnded -= HandleDayEnded;
@@ -104,10 +160,7 @@ public class ShopUI : MonoBehaviour
         }
     }
 
-    private void HandleDayEnded(int day)
-    {
-        CloseShop();
-    }
+    private void HandleDayEnded(int day) => CloseShop();
 
     public void ToggleShop()
     {
@@ -120,16 +173,18 @@ public class ShopUI : MonoBehaviour
     {
         if (DayCycleManager.Instance != null && !DayCycleManager.Instance.IsDayRunning) return;
         if (panelRoot == null) return;
+
+        UpgradesUI.Instance?.ClosePanel();
+        BlockCodingUI.Instance?.ClosePanel();
+        PlantPopupUI.Instance?.ClosePopup();
+
         panelRoot.SetActive(true);
         RefreshShopUI();
     }
 
     public void CloseShop()
     {
-        if (panelRoot != null)
-        {
-            panelRoot.SetActive(false);
-        }
+        if (panelRoot != null) panelRoot.SetActive(false);
     }
 
     public void RefreshShopUI()
@@ -138,98 +193,105 @@ public class ShopUI : MonoBehaviour
 
         var fm = FarmManager.Instance;
         var sm = ShopManager.Instance;
+        var mm = MarketManager.Instance;
         if (fm == null || sm == null) return;
 
         if (headerBalanceText != null)
-        {
             headerBalanceText.text = $"Balance: ${fm.money}";
-        }
 
-        // 1. Expand Rice Field
-        int plotCost = sm.GetNextPlotCost();
-        UpdateRow(
-            plotRow,
-            $"Expand Rice Field  ({sm.UnlockedPlotCount}/{sm.MaxPlotCount} Plots)",
-            sm.UnlockedPlotCount >= sm.MaxPlotCount
-                ? "All 6 rice plots unlocked across both farm fields."
-                : $"Unlock Plot #{sm.UnlockedPlotCount + 1} so you and your bot can grow more rice.",
-            plotCost,
-            fm.money,
-            sm.UnlockedPlotCount >= sm.MaxPlotCount ? "MAXED" : $"Buy (${plotCost})"
-        );
+        UpdateSeedRow(riceSeedRow, CropType.Rice, "15s grow | Feeds Chickens", fm, mm);
+        UpdateSeedRow(cornSeedRow, CropType.Corn, "25s grow | Feeds Cows", fm, mm);
+        UpdateSeedRow(durianSeedRow, CropType.Durian, "45s grow | High-value fruit", fm, mm);
 
-        // 2. Smart Seeds & Irrigation
-        int cropCost = sm.GetNextCropUpgradeCost();
-        float curDur = 5f * sm.GetCropGrowMultiplier();
-        int curYield = 1 + sm.GetCropBonusYield();
-        UpdateRow(
-            cropRow,
-            $"5G Irrigation & Seeds  (Lv.{sm.CropUpgradeLevel}/{ShopManager.MaxCropLevel})",
-            $"Current: {curDur:F1}s grow time, +{curYield} rice/harvest. Upgrades speed & yield.",
-            cropCost,
-            fm.money,
-            sm.CropUpgradeLevel >= ShopManager.MaxCropLevel ? "MAXED" : $"Upgrade (${cropCost})"
-        );
-
-        // 3. Modern Chicken Coop
-        int coopCost = sm.GetNextCoopUpgradeCost();
-        float eggSec = sm.chickenCoop != null ? sm.chickenCoop.EffectiveSecondsPerEgg : 3f;
-        int eggMax = sm.chickenCoop != null ? sm.chickenCoop.EffectiveMaxEggs : 10;
-        int hens = sm.chickenCoop != null ? sm.chickenCoop.TotalChickenCount : 3;
-        UpdateRow(
-            coopRow,
-            $"Modern Chicken Coop  (Lv.{sm.CoopUpgradeLevel}/{ShopManager.MaxCoopLevel})",
-            $"Current: {hens} hens, 1 egg/{eggSec:F1}s, max {eggMax} eggs stored.",
-            coopCost,
-            fm.money,
-            sm.CoopUpgradeLevel >= ShopManager.MaxCoopLevel ? "MAXED" : $"Upgrade (${coopCost})"
-        );
-
-        // 4. FIBO Farm Bot 5G Unlock
-        int botCost = sm.GetBotUnlockCost();
-        UpdateRow(
-            botUnlockRow,
-            sm.IsBotUnlocked ? "FIBO Farm Bot 5G  (UNLOCKED)" : "FIBO Farm Bot 5G  (Automation)",
-            sm.IsBotUnlocked
-                ? "Ready! Click 'Code Bot' on the top bar to program automatic farming."
-                : "Unlocks the programmable FIBO drone & Block Code Editor for hands-free farming.",
-            botCost,
-            fm.money,
-            sm.IsBotUnlocked ? "OWNED" : $"Unlock (${botCost})"
-        );
-
-        // 5. Bot Overclock
-        int botUpCost = sm.GetNextBotUpgradeCost();
-        string botBtnLabel = !sm.IsBotUnlocked
-            ? "Need Bot"
-            : (sm.BotUpgradeLevel >= ShopManager.MaxBotLevel ? "MAXED" : $"Upgrade (${botUpCost})");
-        UpdateRow(
-            botUpgradeRow,
-            $"Bot 5G Overclock  (Lv.{sm.BotUpgradeLevel}/{ShopManager.MaxBotLevel})",
-            $"Faster drone movement ({sm.GetBotMoveSpeed():F0} u/s) and lower power cost per action.",
-            botUpCost,
-            fm.money,
-            botBtnLabel
-        );
-    }
-
-    private static void UpdateRow(ShopItemRowRefs row, string title, string desc, int cost, int money, string btnLabel)
-    {
-        if (row == null) return;
-        if (row.titleText != null) row.titleText.text = title;
-        if (row.descriptionText != null) row.descriptionText.text = desc;
-        if (row.buyButtonText != null) row.buyButtonText.text = btnLabel;
-
-        bool canBuy = cost >= 0 && money >= cost;
-        if (row.buyButton != null)
+        // Dairy Cow unlock in Shop
+        int cowCost = sm.GetCowUnlockCost();
+        if (cowTitleText != null)
+            cowTitleText.text = sm.IsCowUnlocked ? "Dairy Cow & Pasture (OWNED)" : "Dairy Cow & Pasture";
+        if (cowDetailText != null)
         {
-            row.buyButton.interactable = canBuy;
-            var img = row.buyButton.GetComponent<Image>();
+            cowDetailText.text = sm.IsCowUnlocked
+                ? "Unlocked! Feed Corn (90s) to produce Milk. Upgrade capacity in Upgrades."
+                : "Adds a Dairy Cow Pasture! Eats 1 Corn (lasts 90s) and produces high-value Milk.";
+        }
+        if (buyCowButton != null && buyCowButtonText != null)
+        {
+            bool canBuyCow = cowCost > 0 && fm.money >= cowCost;
+            buyCowButton.interactable = canBuyCow;
+            buyCowButtonText.text = sm.IsCowUnlocked ? "OWNED" : $"Buy (${cowCost})";
+            var img = buyCowButton.GetComponent<Image>();
             if (img != null)
             {
-                img.color = cost < 0
-                    ? new Color(0.28f, 0.32f, 0.38f, 1f)
-                    : (canBuy ? new Color(0.18f, 0.65f, 0.34f, 1f) : new Color(0.42f, 0.25f, 0.25f, 1f));
+                img.color = sm.IsCowUnlocked
+                    ? new Color(0.26f, 0.30f, 0.36f, 1f)
+                    : (canBuyCow ? new Color(0.18f, 0.65f, 0.34f, 1f) : new Color(0.42f, 0.24f, 0.24f, 1f));
+            }
+        }
+
+        // Right side: Sell produce rows
+        string rTr = mm != null ? mm.GetCropTrendSymbol(CropType.Rice) : "";
+        string cTr = mm != null ? mm.GetCropTrendSymbol(CropType.Corn) : "";
+        string dTr = mm != null ? mm.GetCropTrendSymbol(CropType.Durian) : "";
+        string eTr = mm != null ? mm.GetEggTrendSymbol() : "";
+        string mTr = mm != null ? mm.GetMilkTrendSymbol() : "";
+
+        UpdateSellRow(riceSellRow, "Rice (Chicken Feed)", fm.riceCount, fm.riceSellPrice, rTr);
+        UpdateSellRow(cornSellRow, "Corn (Cow Feed)", fm.cornCount, fm.cornSellPrice, cTr);
+        UpdateSellRow(durianSellRow, "Durian", fm.durianCount, fm.durianSellPrice, dTr);
+        UpdateSellRow(eggSellRow, "Eggs", fm.eggCount, fm.eggSellPrice, eTr);
+        UpdateSellRow(milkSellRow, "Milk", fm.milkCount, fm.milkSellPrice, mTr);
+    }
+
+    private static void UpdateSeedRow(SeedShopRowRefs row, CropType type, string subtitle, FarmManager fm, MarketManager mm)
+    {
+        if (row == null) return;
+        string name = FarmManager.GetCropDisplayName(type);
+        int cost = fm.GetSeedCost(type);
+        int owned = fm.GetSeedCount(type);
+        string trend = mm != null ? mm.GetSeedTrendSymbol(type) : "";
+
+        if (row.titleText != null)
+            row.titleText.text = $"{name} Seed  —  ${cost}{trend}   (Owned: {owned})";
+        if (row.detailText != null)
+            row.detailText.text = subtitle;
+
+        SetBuyBtn(row.buy1Button, row.buy1ButtonText, $"+1 (${cost})", fm.money >= cost);
+        SetBuyBtn(row.buy5Button, row.buy5ButtonText, $"+5 (${cost * 5})", fm.money >= cost * 5);
+    }
+
+    private static void SetBuyBtn(Button btn, TMP_Text txt, string label, bool affordable)
+    {
+        if (txt != null) txt.text = label;
+        if (btn != null)
+        {
+            btn.interactable = affordable;
+            var img = btn.GetComponent<Image>();
+            if (img != null)
+            {
+                img.color = affordable
+                    ? new Color(0.18f, 0.64f, 0.34f, 1f)
+                    : new Color(0.38f, 0.24f, 0.24f, 1f);
+            }
+        }
+    }
+
+    private static void UpdateSellRow(ProduceSellRowRefs row, string name, int stock, int unitPrice, string trend)
+    {
+        if (row == null) return;
+        if (row.infoText != null)
+        {
+            row.infoText.text = $"{name}\nStock: {stock}   |   Today: ${unitPrice}{trend}";
+        }
+        if (row.sellButton != null && row.sellButtonText != null)
+        {
+            bool canSell = stock > 0;
+            row.sellButton.interactable = canSell;
+            row.sellButtonText.text = canSell ? $"Sell (+${stock * unitPrice})" : "Empty";
+            var img = row.sellButton.GetComponent<Image>();
+            if (img != null)
+            {
+                img.color = canSell
+                    ? new Color(0.78f, 0.48f, 0.14f, 1f)
+                    : new Color(0.25f, 0.28f, 0.34f, 1f);
             }
         }
     }

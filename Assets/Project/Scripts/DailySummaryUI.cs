@@ -67,14 +67,14 @@ public class DailySummaryUI : MonoBehaviour
         if (detailsText != null)
         {
             int taxPct = Mathf.RoundToInt((FarmManager.Instance != null ? FarmManager.Instance.taxRate : 0.1f) * 100f);
-            string botInfo = summary.botActionsExecuted > 0 ? $" (incl. {summary.botActionsExecuted} bot actions)" : "";
+            string botInfo = summary.botActionsExecuted > 0 ? $" (incl. {summary.botActionsExecuted} bot tasks)" : "";
             string upgradeLine = summary.upgradeExpense > 0
-                ? $"Farm Upgrades Bought Today:  -${summary.upgradeExpense}\n"
+                ? $"Upgrades & Livestock Bought:  -${summary.upgradeExpense}\n"
                 : "";
 
             detailsText.text =
-                $"Sales Revenue (Rice: {summary.riceSold}, Eggs: {summary.eggsSold}):  +${summary.revenue}\n" +
-                $"Seeds Purchased ({summary.cropsPlanted} planted):  -${summary.seedExpense}\n" +
+                $"Sales (R:{summary.riceSold} C:{summary.cornSold} D:{summary.durianSold} Egg:{summary.eggsSold} Milk:{summary.milkSold}):  +${summary.revenue}\n" +
+                $"Seeds Bought ({summary.cropsPlanted} planted today):  -${summary.seedExpense}\n" +
                 upgradeLine +
                 $"Water Bill:  -${summary.waterBill}\n" +
                 $"Electricity Bill{botInfo}:  -${summary.electricityBill}\n" +

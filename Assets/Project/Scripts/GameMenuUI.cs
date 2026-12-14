@@ -137,7 +137,9 @@ public class GameMenuUI : MonoBehaviour
         if (menuPanelRoot == null) return;
 
         ShopUI.Instance?.CloseShop();
+        UpgradesUI.Instance?.ClosePanel();
         BlockCodingUI.Instance?.ClosePanel();
+        PlantPopupUI.Instance?.ClosePopup();
 
         if (feedbackText != null) feedbackText.text = "";
         menuPanelRoot.SetActive(true);
@@ -162,7 +164,9 @@ public class GameMenuUI : MonoBehaviour
         if (victoryPanelRoot == null) return;
 
         ShopUI.Instance?.CloseShop();
+        UpgradesUI.Instance?.ClosePanel();
         BlockCodingUI.Instance?.ClosePanel();
+        PlantPopupUI.Instance?.ClosePopup();
         if (menuPanelRoot != null) menuPanelRoot.SetActive(false);
 
         int day = DayCycleManager.Instance != null ? DayCycleManager.Instance.CurrentDay : 1;
