@@ -8,18 +8,40 @@ using UnityEngine.SceneManagement;
 public class FarmSaveData
 {
     public int currentDay = 1;
-    public int money = 100;
+    public int money = 120;
+
+    public int riceSeedCount = 3;
+    public int cornSeedCount = 0;
+    public int durianSeedCount = 0;
+
     public int riceCount = 0;
+    public int cornCount = 0;
+    public int durianCount = 0;
     public int eggCount = 0;
+    public int milkCount = 0;
     public int totalRevenueEarned = 0;
-    public int riceSellPrice = 15;
+
+    public int riceSeedCost = 5;
+    public int cornSeedCost = 14;
+    public int durianSeedCost = 35;
+    public int riceSellPrice = 16;
+    public int cornSellPrice = 38;
+    public int durianSellPrice = 95;
     public int eggSellPrice = 25;
+    public int milkSellPrice = 55;
 
     public int unlockedPlotCount = 1;
     public int cropUpgradeLevel = 1;
     public int coopUpgradeLevel = 1;
+    public bool isCowUnlocked = false;
+    public int cowUpgradeLevel = 1;
     public bool isBotUnlocked = false;
     public int botUpgradeLevel = 1;
+
+    public int coopStoredEggs = 0;
+    public float coopFeedRemaining = 0f;
+    public int barnStoredMilk = 0;
+    public float barnFeedRemaining = 0f;
 
     public int currentMissionIndex = 0;
     public bool tycoonVictoryShown = false;
@@ -34,10 +56,10 @@ public class SaveManager : MonoBehaviour
     public static SaveManager Instance { get; private set; }
 
     [Header("Settings")]
-    public bool autoLoadOnStart = false;
+    public bool autoLoadOnStart = true;
     public bool autoSaveEachNewDay = true;
 
-    public string SaveFilePath => Path.Combine(Application.persistentDataPath, "fibo_farm_save.json");
+    public string SaveFilePath => Path.Combine(Application.persistentDataPath, "fibo_farm_save_v2.json");
 
     public event Action OnSaveStateChanged;
 
@@ -90,10 +112,7 @@ public class SaveManager : MonoBehaviour
         }
     }
 
-    public bool HasSaveFile()
-    {
-        return File.Exists(SaveFilePath);
-    }
+    public bool HasSaveFile() => File.Exists(SaveFilePath);
 
     public string GetSaveSummaryText()
     {
@@ -103,7 +122,8 @@ public class SaveManager : MonoBehaviour
             string json = File.ReadAllText(SaveFilePath);
             FarmSaveData data = JsonUtility.FromJson<FarmSaveData>(json);
             if (data == null) return "Save File unreadable";
-            return $"Saved Farm: Day {data.currentDay}  |  Money: ${data.money}  |  Plots: {data.unlockedPlotCount}/6";
+            string cowTxt = data.isCowUnlocked ? "Cows: Yes" : "Cows: No";
+            return $"Saved Farm: Day {data.currentDay} | Money: ${data.money} | Plots: {data.unlockedPlotCount}/6 | {cowTxt}";
         }
         catch
         {
@@ -124,17 +144,39 @@ public class SaveManager : MonoBehaviour
         {
             currentDay = dc.CurrentDay,
             money = fm.money,
+
+            riceSeedCount = fm.riceSeedCount,
+            cornSeedCount = fm.cornSeedCount,
+            durianSeedCount = fm.durianSeedCount,
+
             riceCount = fm.riceCount,
+            cornCount = fm.cornCount,
+            durianCount = fm.durianCount,
             eggCount = fm.eggCount,
+            milkCount = fm.milkCount,
             totalRevenueEarned = fm.TotalRevenueEarned,
+
+            riceSeedCost = fm.riceSeedCost,
+            cornSeedCost = fm.cornSeedCost,
+            durianSeedCost = fm.durianSeedCost,
             riceSellPrice = fm.riceSellPrice,
+            cornSellPrice = fm.cornSellPrice,
+            durianSellPrice = fm.durianSellPrice,
             eggSellPrice = fm.eggSellPrice,
+            milkSellPrice = fm.milkSellPrice,
 
             unlockedPlotCount = sm.UnlockedPlotCount,
             cropUpgradeLevel = sm.CropUpgradeLevel,
             coopUpgradeLevel = sm.CoopUpgradeLevel,
+            isCowUnlocked = sm.IsCowUnlocked,
+            cowUpgradeLevel = sm.CowUpgradeLevel,
             isBotUnlocked = sm.IsBotUnlocked,
             botUpgradeLevel = sm.BotUpgradeLevel,
+
+            coopStoredEggs = sm.chickenCoop != null ? sm.chickenCoop.GetEggCount() : 0,
+            coopFeedRemaining = sm.chickenCoop != null ? sm.chickenCoop.FeedRemainingSeconds : 0f,
+            barnStoredMilk = sm.cowBarn != null ? sm.cowBarn.GetMilkCount() : 0,
+            barnFeedRemaining = sm.cowBarn != null ? sm.cowBarn.FeedRemainingSeconds : 0f,
 
             currentMissionIndex = mm != null ? mm.CurrentMissionIndex : 0,
             tycoonVictoryShown = mm != null && mm.TycoonVictoryShown,
@@ -151,8 +193,7 @@ public class SaveManager : MonoBehaviour
             }
         }
 
-        string json = JsonUtility.ToJson(data, true);
-        File.WriteAllText(SaveFilePath, json);
+        File.WriteAllText(SaveFilePath, JsonUtility.ToJson(data, true));
         OnSaveStateChanged?.Invoke();
         return true;
     }
@@ -171,9 +212,13 @@ public class SaveManager : MonoBehaviour
                 data.unlockedPlotCount,
                 data.cropUpgradeLevel,
                 data.coopUpgradeLevel,
+                data.isCowUnlocked,
+                data.cowUpgradeLevel,
                 data.isBotUnlocked,
                 data.botUpgradeLevel
             );
+            ShopManager.Instance.chickenCoop?.ApplyLoadedRuntime(data.coopStoredEggs, data.coopFeedRemaining);
+            ShopManager.Instance.cowBarn?.ApplyLoadedRuntime(data.barnStoredMilk, data.barnFeedRemaining);
         }
 
         if (MissionManager.Instance != null)
@@ -183,16 +228,29 @@ public class SaveManager : MonoBehaviour
 
         if (DayCycleManager.Instance != null)
         {
-            bool prevAutoSave = autoSaveEachNewDay;
+            bool prevAuto = autoSaveEachNewDay;
             autoSaveEachNewDay = false;
             DayCycleManager.Instance.StartDay(Mathf.Max(1, data.currentDay));
-            autoSaveEachNewDay = prevAutoSave;
+            autoSaveEachNewDay = prevAuto;
         }
 
         if (FarmManager.Instance != null)
         {
-            FarmManager.Instance.ApplyLoadedEconomy(data.money, data.riceCount, data.eggCount, data.totalRevenueEarned);
-            FarmManager.Instance.SetMarketPrices(data.riceSellPrice, data.eggSellPrice);
+            FarmManager.Instance.ApplyLoadedEconomy(
+                data.money,
+                data.riceSeedCount, data.cornSeedCount, data.durianSeedCount,
+                data.riceCount, data.cornCount, data.durianCount, data.eggCount, data.milkCount,
+                data.totalRevenueEarned
+            );
+        }
+
+        if (MarketManager.Instance != null)
+        {
+            MarketManager.Instance.ApplyLoadedPrices(
+                data.riceSeedCost, data.cornSeedCost, data.durianSeedCost,
+                data.riceSellPrice, data.cornSellPrice, data.durianSellPrice,
+                data.eggSellPrice, data.milkSellPrice
+            );
         }
 
         if (FarmBotController.Instance != null)
@@ -205,11 +263,7 @@ public class SaveManager : MonoBehaviour
             }
         }
 
-        if (MissionManager.Instance != null)
-        {
-            MissionManager.Instance.CheckMissionProgress();
-        }
-
+        MissionManager.Instance?.CheckMissionProgress();
         OnSaveStateChanged?.Invoke();
         return true;
     }
@@ -217,9 +271,7 @@ public class SaveManager : MonoBehaviour
     public void DeleteSaveFile()
     {
         if (File.Exists(SaveFilePath))
-        {
             File.Delete(SaveFilePath);
-        }
         OnSaveStateChanged?.Invoke();
     }
 

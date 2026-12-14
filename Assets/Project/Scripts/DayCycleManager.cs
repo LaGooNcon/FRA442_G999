@@ -7,9 +7,11 @@ public class DayCycleManager : MonoBehaviour
 
     [Header("Day Settings")]
     [Tooltip("Real-time seconds for one full in-game day.")]
-    public float dayDurationSeconds = 60f;
+    public float dayDurationSeconds = 180f;
     public int startHour = 6;
     public int endHour = 22;
+
+    public float HalfDaySeconds => dayDurationSeconds * 0.5f;
 
     public int CurrentDay { get; private set; } = 1;
     public float ElapsedDaySeconds { get; private set; } = 0f;

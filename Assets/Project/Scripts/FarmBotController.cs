@@ -20,7 +20,10 @@ public class FarmBotController : MonoBehaviour
         None,
         PlantPlot,
         HarvestPlot,
-        CollectEggs
+        FeedChickens,
+        CollectEggs,
+        FeedCows,
+        CollectMilk
     }
 
     [Header("World References")]
@@ -35,7 +38,7 @@ public class FarmBotController : MonoBehaviour
 
     public bool IsRunning { get; private set; } = false;
     public int CurrentBlockIndex { get; private set; } = -1;
-    public string StatusMessage { get; private set; } = "Locked - Unlock FIBO Bot in Shop";
+    public string StatusMessage { get; private set; } = "Locked - Unlock FIBO Bot in Upgrades";
     public bool HasEverRunBot { get; private set; } = false;
 
     public event Action OnBotStateChanged;
@@ -43,6 +46,7 @@ public class FarmBotController : MonoBehaviour
     private ExecState execState = ExecState.Idle;
     private PendingTaskType pendingTask = PendingTaskType.None;
     private FarmPlot targetPlot;
+    private CropType pendingCropToPlant = CropType.Rice;
     private Vector3 targetPosition;
     private float waitTimer = 0f;
     private int actionsInCurrentCycle = 0;
@@ -97,9 +101,9 @@ public class FarmBotController : MonoBehaviour
 
     private void HandleDayStarted(int day)
     {
-        if (IsRunning && dockTransform != null)
+        if (IsRunning)
         {
-            UpdateStatus($"Day {day}: Running program...");
+            UpdateStatus($"Day {day}: Running Lego/KidBright blocks...");
         }
     }
 
@@ -108,13 +112,11 @@ public class FarmBotController : MonoBehaviour
         bool unlocked = ShopManager.Instance != null && ShopManager.Instance.IsBotUnlocked;
 
         if (botVisualRoot != null)
-        {
             botVisualRoot.SetActive(unlocked);
-        }
 
         if (dockStatusLabel != null)
         {
-            dockStatusLabel.text = unlocked ? "FIBO 5G DOCK" : "5G Dock\n[Buy Bot in Shop]";
+            dockStatusLabel.text = unlocked ? "FIBO 5G DOCK" : "5G Dock\n[Unlock in Upgrades]";
             dockStatusLabel.color = unlocked
                 ? new Color(0.45f, 0.95f, 1f)
                 : new Color(0.75f, 0.78f, 0.82f, 0.85f);
@@ -123,7 +125,7 @@ public class FarmBotController : MonoBehaviour
         if (!unlocked)
         {
             if (IsRunning) StopProgram();
-            StatusMessage = "Locked - Buy FIBO Farm Bot in Shop ($100)";
+            StatusMessage = "Locked - Buy FIBO Bot in Upgrades ($100)";
         }
         else if (!IsRunning)
         {
@@ -148,13 +150,13 @@ public class FarmBotController : MonoBehaviour
     {
         if (ShopManager.Instance == null || !ShopManager.Instance.IsBotUnlocked)
         {
-            UpdateStatus("Unlock FIBO Farm Bot in Shop first!");
+            UpdateStatus("Unlock FIBO Farm Bot in Upgrades first!");
             return false;
         }
 
         if (program == null || program.Count == 0)
         {
-            UpdateStatus("Program is empty! Add blocks from the left palette.");
+            UpdateStatus("Workspace is empty! Drag blocks from the left palette.");
             return false;
         }
 
@@ -184,10 +186,9 @@ public class FarmBotController : MonoBehaviour
 
     public void LoadStarterPreset()
     {
-        bool wasRunning = IsRunning;
-        if (wasRunning) StopProgram();
+        if (IsRunning) StopProgram();
         program = BlockCodeHelper.CreateSmartStarterProgram();
-        UpdateStatus("Loaded Smart Farm Starter Preset (18 blocks).");
+        UpdateStatus($"Loaded Smart Starter Program ({program.Count} blocks).");
         OnBotStateChanged?.Invoke();
     }
 
@@ -195,18 +196,48 @@ public class FarmBotController : MonoBehaviour
     {
         if (IsRunning) StopProgram();
         program.Clear();
-        UpdateStatus("Program cleared.");
+        UpdateStatus("Workspace cleared.");
         OnBotStateChanged?.Invoke();
     }
 
-    public void AddBlock(BlockType type)
+    public void InsertBlockAt(int index, CodeBlockInstruction block)
     {
-        if (program.Count >= 32)
+        if (block == null) return;
+        int clamped = Mathf.Clamp(index, 0, program.Count);
+        program.Insert(clamped, block);
+        if (IsRunning && CurrentBlockIndex >= clamped)
         {
-            UpdateStatus("Max 32 blocks reached.");
-            return;
+            CurrentBlockIndex++;
         }
-        program.Add(new CodeBlockInstruction(type));
+        OnBotStateChanged?.Invoke();
+    }
+
+    public void MoveBlockToSlot(int fromIndex, int targetSlot)
+    {
+        if (fromIndex < 0 || fromIndex >= program.Count) return;
+        var item = program[fromIndex];
+        program.RemoveAt(fromIndex);
+        if (targetSlot > fromIndex) targetSlot--;
+        int clamped = Mathf.Clamp(targetSlot, 0, program.Count);
+        program.Insert(clamped, item);
+        if (IsRunning && CurrentBlockIndex == fromIndex)
+        {
+            CurrentBlockIndex = clamped;
+        }
+        OnBotStateChanged?.Invoke();
+    }
+
+    public void CycleBlockItemTarget(int index)
+    {
+        if (index < 0 || index >= program.Count) return;
+        var b = program[index];
+        if (!BlockCodeHelper.HasItemTarget(b.blockType)) return;
+        FarmItemTarget nextTarget = BlockCodeHelper.GetNextItemTarget(b.blockType, b.TargetEnum);
+        b.itemTarget = (int)nextTarget;
+        if (b.blockType == BlockType.IfSellPriceAtLeast)
+        {
+            b.paramValue = BlockCodeHelper.GetDefaultParam(b.blockType, nextTarget);
+        }
         OnBotStateChanged?.Invoke();
     }
 
@@ -214,22 +245,8 @@ public class FarmBotController : MonoBehaviour
     {
         if (index < 0 || index >= program.Count) return;
         var b = program[index];
-        if (!BlockCodeHelper.HasParameter(b.blockType)) return;
-        b.paramValue = BlockCodeHelper.GetNextParamValue(b.blockType, b.paramValue);
-        OnBotStateChanged?.Invoke();
-    }
-
-    public void MoveBlock(int index, int delta)
-    {
-        int newIdx = index + delta;
-        if (index < 0 || index >= program.Count || newIdx < 0 || newIdx >= program.Count) return;
-        var item = program[index];
-        program.RemoveAt(index);
-        program.Insert(newIdx, item);
-        if (IsRunning && CurrentBlockIndex == index)
-        {
-            CurrentBlockIndex = newIdx;
-        }
+        if (!BlockCodeHelper.HasNumericParam(b.blockType)) return;
+        b.paramValue = BlockCodeHelper.GetNextParamValue(b.blockType, b.TargetEnum, b.paramValue);
         OnBotStateChanged?.Invoke();
     }
 
@@ -265,7 +282,6 @@ public class FarmBotController : MonoBehaviour
         bool unlocked = ShopManager.Instance != null && ShopManager.Instance.IsBotUnlocked;
         if (!unlocked) return;
 
-        // Spin rotors when running
         if (IsRunning && rotorTransforms != null)
         {
             float spin = 540f * Time.deltaTime;
@@ -278,18 +294,15 @@ public class FarmBotController : MonoBehaviour
 
         if (!IsRunning)
         {
-            // Gently return to dock when stopped
             if (dockTransform != null)
             {
-                transform.position = Vector3.MoveTowards(transform.position, dockTransform.position, 6f * Time.deltaTime);
+                transform.position = Vector3.MoveTowards(transform.position, dockTransform.position, 7f * Time.deltaTime);
             }
             return;
         }
 
         if (DayCycleManager.Instance != null && !DayCycleManager.Instance.IsDayRunning)
-        {
             return;
-        }
 
         if (program == null || program.Count == 0)
         {
@@ -301,9 +314,8 @@ public class FarmBotController : MonoBehaviour
         {
             case ExecState.Waiting:
                 waitTimer -= Time.deltaTime;
-                if (pendingTask == PendingTaskType.None && dockTransform != null && waitTimer > 0.2f)
+                if (pendingTask == PendingTaskType.None && dockTransform != null && waitTimer > 0.25f)
                 {
-                    // Drift gently toward dock during idle waits
                     transform.position = Vector3.MoveTowards(transform.position, dockTransform.position, 4f * Time.deltaTime);
                 }
                 if (waitTimer <= 0f)
@@ -314,9 +326,9 @@ public class FarmBotController : MonoBehaviour
                 break;
 
             case ExecState.MovingToTarget:
-                float moveSpeed = ShopManager.Instance != null ? ShopManager.Instance.GetBotMoveSpeed() : 9f;
+                float moveSpeed = ShopManager.Instance != null ? ShopManager.Instance.GetBotMoveSpeed() : 10f;
                 transform.position = Vector3.MoveTowards(transform.position, targetPosition, moveSpeed * Time.deltaTime);
-                if (Vector3.Distance(transform.position, targetPosition) <= 0.12f)
+                if (Vector3.Distance(transform.position, targetPosition) <= 0.15f)
                 {
                     ExecuteArrivedTask();
                 }
@@ -331,30 +343,23 @@ public class FarmBotController : MonoBehaviour
     private void EvaluateStepsBounded()
     {
         int stepsThisFrame = 0;
-        const int maxSteps = 12;
+        const int maxSteps = 16;
 
         while (IsRunning && execState == ExecState.Evaluating && stepsThisFrame < maxSteps)
         {
             stepsThisFrame++;
             if (CurrentBlockIndex < 0 || CurrentBlockIndex >= program.Count)
-            {
                 CurrentBlockIndex = 0;
-            }
 
             CodeBlockInstruction instr = program[CurrentBlockIndex];
             OnBotStateChanged?.Invoke();
 
             if (BlockCodeHelper.IsCondition(instr.blockType))
             {
-                bool passed = EvaluateCondition(instr);
-                if (passed)
-                {
+                if (EvaluateCondition(instr))
                     AdvanceToNextBlock();
-                }
                 else
-                {
                     JumpPastMatchingEndIf(CurrentBlockIndex);
-                }
                 continue;
             }
 
@@ -364,51 +369,65 @@ public class FarmBotController : MonoBehaviour
                 continue;
             }
 
-            // Action blocks
+            var fm = FarmManager.Instance;
+            var sm = ShopManager.Instance;
+
             if (instr.blockType == BlockType.WaitSeconds)
             {
                 actionsInCurrentCycle++;
                 waitTimer = Mathf.Max(0.25f, instr.paramValue);
                 execState = ExecState.Waiting;
                 pendingTask = PendingTaskType.None;
-                UpdateStatus($"Line {CurrentBlockIndex + 1}: Waiting {instr.paramValue}s...");
+                UpdateStatus($"Block {CurrentBlockIndex + 1}: Waiting {instr.paramValue}s...");
                 UpdateWorldLabel($"FIBO Bot\nWait {instr.paramValue}s");
                 return;
             }
 
-            if (instr.blockType == BlockType.SellAllRice)
+            if (instr.blockType == BlockType.BuySeed)
             {
-                if (FarmManager.Instance != null && FarmManager.Instance.riceCount > 0)
+                CropType crop = instr.TargetAsCrop;
+                if (fm != null && fm.TryBuySeed(crop, 1))
                 {
-                    int sold = FarmManager.Instance.riceCount;
-                    FarmManager.Instance.SellAllRice();
-                    FarmManager.Instance.RecordBotAction();
+                    fm.RecordBotAction();
                     actionsInCurrentCycle++;
                     waitTimer = GetActionCooldown();
                     execState = ExecState.Waiting;
                     pendingTask = PendingTaskType.None;
-                    UpdateStatus($"Line {CurrentBlockIndex + 1}: Sold {sold} Rice via 5G Market!");
-                    UpdateWorldLabel($"FIBO Bot\nSold {sold} Rice");
+                    string cName = FarmManager.GetCropDisplayName(crop);
+                    UpdateStatus($"Block {CurrentBlockIndex + 1}: Bought 1 {cName} Seed!");
+                    UpdateWorldLabel($"FIBO Bot\n+1 {cName} Seed");
                     return;
                 }
                 AdvanceToNextBlock();
                 continue;
             }
 
-            if (instr.blockType == BlockType.SellAllEggs)
+            if (instr.blockType == BlockType.SellProduce)
             {
-                if (FarmManager.Instance != null && FarmManager.Instance.eggCount > 0)
+                if (fm != null)
                 {
-                    int sold = FarmManager.Instance.eggCount;
-                    FarmManager.Instance.SellAllEggs();
-                    FarmManager.Instance.RecordBotAction();
-                    actionsInCurrentCycle++;
-                    waitTimer = GetActionCooldown();
-                    execState = ExecState.Waiting;
-                    pendingTask = PendingTaskType.None;
-                    UpdateStatus($"Line {CurrentBlockIndex + 1}: Sold {sold} Eggs via 5G Market!");
-                    UpdateWorldLabel($"FIBO Bot\nSold {sold} Eggs");
-                    return;
+                    int soldCount = instr.TargetEnum switch
+                    {
+                        FarmItemTarget.Rice => fm.SellAllCrop(CropType.Rice),
+                        FarmItemTarget.Corn => fm.SellAllCrop(CropType.Corn),
+                        FarmItemTarget.Durian => fm.SellAllCrop(CropType.Durian),
+                        FarmItemTarget.Egg => fm.SellAllEggs(),
+                        FarmItemTarget.Milk => fm.SellAllMilk(),
+                        _ => 0
+                    };
+
+                    if (soldCount > 0)
+                    {
+                        fm.RecordBotAction();
+                        actionsInCurrentCycle++;
+                        waitTimer = GetActionCooldown();
+                        execState = ExecState.Waiting;
+                        pendingTask = PendingTaskType.None;
+                        string iName = BlockCodeHelper.GetItemName(instr.TargetEnum);
+                        UpdateStatus($"Block {CurrentBlockIndex + 1}: Sold {soldCount} {iName}!");
+                        UpdateWorldLabel($"FIBO Bot\nSold {soldCount} {iName}");
+                        return;
+                    }
                 }
                 AdvanceToNextBlock();
                 continue;
@@ -424,7 +443,7 @@ public class FarmBotController : MonoBehaviour
                     pendingTask = PendingTaskType.HarvestPlot;
                     execState = ExecState.MovingToTarget;
                     actionsInCurrentCycle++;
-                    UpdateStatus($"Line {CurrentBlockIndex + 1}: Flying to harvest Plot #{ready.plotIndex}...");
+                    UpdateStatus($"Block {CurrentBlockIndex + 1}: Flying to harvest Plot #{ready.plotIndex}...");
                     UpdateWorldLabel($"FIBO Bot\n-> Harvest #{ready.plotIndex}");
                     return;
                 }
@@ -432,19 +451,40 @@ public class FarmBotController : MonoBehaviour
                 continue;
             }
 
-            if (instr.blockType == BlockType.PlantEmptyPlot)
+            if (instr.blockType == BlockType.PlantCrop)
             {
-                bool canAffordSeed = FarmManager.Instance != null && FarmManager.Instance.money >= FarmManager.Instance.riceSeedCost;
-                FarmPlot empty = canAffordSeed ? FindFirstPlot(p => p.IsEmpty()) : null;
+                CropType crop = instr.TargetAsCrop;
+                bool hasSeed = fm != null && fm.GetSeedCount(crop) > 0;
+                FarmPlot empty = hasSeed ? FindFirstPlot(p => p.IsEmpty()) : null;
                 if (empty != null)
                 {
                     targetPlot = empty;
+                    pendingCropToPlant = crop;
                     targetPosition = empty.transform.position + new Vector3(0f, -0.75f, 0f);
                     pendingTask = PendingTaskType.PlantPlot;
                     execState = ExecState.MovingToTarget;
                     actionsInCurrentCycle++;
-                    UpdateStatus($"Line {CurrentBlockIndex + 1}: Flying to plant Plot #{empty.plotIndex}...");
-                    UpdateWorldLabel($"FIBO Bot\n-> Plant #{empty.plotIndex}");
+                    string cName = FarmManager.GetCropDisplayName(crop);
+                    UpdateStatus($"Block {CurrentBlockIndex + 1}: Flying to plant {cName} on Plot #{empty.plotIndex}...");
+                    UpdateWorldLabel($"FIBO Bot\n-> Plant {cName}");
+                    return;
+                }
+                AdvanceToNextBlock();
+                continue;
+            }
+
+            if (instr.blockType == BlockType.FeedChickens)
+            {
+                ChickenCoop coop = sm != null ? sm.chickenCoop : null;
+                if (coop != null && fm != null && fm.riceCount >= 1 && coop.FeedRemainingSeconds < coop.feedDurationSeconds - 5f)
+                {
+                    targetPlot = null;
+                    targetPosition = coop.transform.position + new Vector3(0f, 1.0f, 0f);
+                    pendingTask = PendingTaskType.FeedChickens;
+                    execState = ExecState.MovingToTarget;
+                    actionsInCurrentCycle++;
+                    UpdateStatus($"Block {CurrentBlockIndex + 1}: Flying to feed Chickens...");
+                    UpdateWorldLabel("FIBO Bot\n-> Feed Hens");
                     return;
                 }
                 AdvanceToNextBlock();
@@ -453,7 +493,7 @@ public class FarmBotController : MonoBehaviour
 
             if (instr.blockType == BlockType.CollectCoopEggs)
             {
-                ChickenCoop coop = ShopManager.Instance != null ? ShopManager.Instance.chickenCoop : null;
+                ChickenCoop coop = sm != null ? sm.chickenCoop : null;
                 if (coop != null && coop.GetEggCount() > 0)
                 {
                     targetPlot = null;
@@ -461,8 +501,44 @@ public class FarmBotController : MonoBehaviour
                     pendingTask = PendingTaskType.CollectEggs;
                     execState = ExecState.MovingToTarget;
                     actionsInCurrentCycle++;
-                    UpdateStatus($"Line {CurrentBlockIndex + 1}: Flying to Chicken Coop...");
-                    UpdateWorldLabel("FIBO Bot\n-> Coop Eggs");
+                    UpdateStatus($"Block {CurrentBlockIndex + 1}: Flying to collect Eggs...");
+                    UpdateWorldLabel("FIBO Bot\n-> Collect Eggs");
+                    return;
+                }
+                AdvanceToNextBlock();
+                continue;
+            }
+
+            if (instr.blockType == BlockType.FeedCows)
+            {
+                CowBarn barn = sm != null ? sm.cowBarn : CowBarn.Instance;
+                if (barn != null && barn.IsUnlocked && fm != null && fm.cornCount >= 1 && barn.FeedRemainingSeconds < barn.feedDurationSeconds - 5f)
+                {
+                    targetPlot = null;
+                    targetPosition = barn.transform.position + new Vector3(0f, 0.8f, 0f);
+                    pendingTask = PendingTaskType.FeedCows;
+                    execState = ExecState.MovingToTarget;
+                    actionsInCurrentCycle++;
+                    UpdateStatus($"Block {CurrentBlockIndex + 1}: Flying to feed Cows...");
+                    UpdateWorldLabel("FIBO Bot\n-> Feed Cows");
+                    return;
+                }
+                AdvanceToNextBlock();
+                continue;
+            }
+
+            if (instr.blockType == BlockType.CollectBarnMilk)
+            {
+                CowBarn barn = sm != null ? sm.cowBarn : CowBarn.Instance;
+                if (barn != null && barn.IsUnlocked && barn.GetMilkCount() > 0)
+                {
+                    targetPlot = null;
+                    targetPosition = barn.transform.position + new Vector3(0f, 0.8f, 0f);
+                    pendingTask = PendingTaskType.CollectMilk;
+                    execState = ExecState.MovingToTarget;
+                    actionsInCurrentCycle++;
+                    UpdateStatus($"Block {CurrentBlockIndex + 1}: Flying to collect Milk...");
+                    UpdateWorldLabel("FIBO Bot\n-> Collect Milk");
                     return;
                 }
                 AdvanceToNextBlock();
@@ -475,35 +551,72 @@ public class FarmBotController : MonoBehaviour
 
     private void ExecuteArrivedTask()
     {
+        var sm = ShopManager.Instance;
         if (pendingTask == PendingTaskType.HarvestPlot && targetPlot != null)
         {
+            CropType harvestedType = targetPlot.CurrentCropType;
             if (targetPlot.Harvest())
             {
                 FarmManager.Instance?.RecordBotAction();
-                UpdateStatus($"Harvested Plot #{targetPlot.plotIndex}!");
+                UpdateStatus($"Harvested {FarmManager.GetCropDisplayName(harvestedType)} from Plot #{targetPlot.plotIndex}!");
                 UpdateWorldLabel($"FIBO Bot\nHarvested #{targetPlot.plotIndex}");
             }
         }
         else if (pendingTask == PendingTaskType.PlantPlot && targetPlot != null)
         {
-            if (targetPlot.Plant())
+            if (targetPlot.Plant(pendingCropToPlant))
             {
                 FarmManager.Instance?.RecordBotAction();
-                UpdateStatus($"Planted rice on Plot #{targetPlot.plotIndex}!");
-                UpdateWorldLabel($"FIBO Bot\nPlanted #{targetPlot.plotIndex}");
+                string cName = FarmManager.GetCropDisplayName(pendingCropToPlant);
+                UpdateStatus($"Planted {cName} on Plot #{targetPlot.plotIndex}!");
+                UpdateWorldLabel($"FIBO Bot\nPlanted {cName}");
+            }
+        }
+        else if (pendingTask == PendingTaskType.FeedChickens)
+        {
+            ChickenCoop coop = sm != null ? sm.chickenCoop : null;
+            if (coop != null && coop.TryFeed())
+            {
+                FarmManager.Instance?.RecordBotAction();
+                UpdateStatus("Fed Chickens 1 Rice (90s)!");
+                UpdateWorldLabel("FIBO Bot\nFed Hens!");
             }
         }
         else if (pendingTask == PendingTaskType.CollectEggs)
         {
-            ChickenCoop coop = ShopManager.Instance != null ? ShopManager.Instance.chickenCoop : null;
+            ChickenCoop coop = sm != null ? sm.chickenCoop : null;
             if (coop != null)
             {
                 int count = coop.CollectEggs();
                 if (count > 0)
                 {
                     FarmManager.Instance?.RecordBotAction();
-                    UpdateStatus($"Collected {count} eggs from Coop!");
+                    UpdateStatus($"Collected {count} Eggs!");
                     UpdateWorldLabel($"FIBO Bot\n+{count} Eggs");
+                }
+            }
+        }
+        else if (pendingTask == PendingTaskType.FeedCows)
+        {
+            CowBarn barn = sm != null ? sm.cowBarn : CowBarn.Instance;
+            if (barn != null && barn.TryFeed())
+            {
+                FarmManager.Instance?.RecordBotAction();
+                UpdateStatus("Fed Cows 1 Corn (90s)!");
+                UpdateWorldLabel("FIBO Bot\nFed Cows!");
+            }
+        }
+        else if (pendingTask == PendingTaskType.CollectMilk)
+        {
+            CowBarn barn = sm != null ? sm.cowBarn : CowBarn.Instance;
+            if (barn != null)
+            {
+                int count = barn.CollectMilk();
+                if (count > 0)
+                {
+                    FarmManager.Instance?.RecordBotAction();
+                    UpdateStatus($"Collected {count} Milk!");
+                    UpdateWorldLabel($"FIBO Bot\n+{count} Milk");
                 }
             }
         }
@@ -516,7 +629,7 @@ public class FarmBotController : MonoBehaviour
 
     private float GetActionCooldown()
     {
-        return ShopManager.Instance != null ? ShopManager.Instance.GetBotActionDelay() : 0.45f;
+        return ShopManager.Instance != null ? ShopManager.Instance.GetBotActionDelay() : 0.40f;
     }
 
     private void AdvanceToNextBlock()
@@ -525,7 +638,6 @@ public class FarmBotController : MonoBehaviour
         if (CurrentBlockIndex >= program.Count)
         {
             CurrentBlockIndex = 0;
-            // Prevent busy spin when an entire program pass had zero actionable work or waits
             if (actionsInCurrentCycle == 0)
             {
                 waitTimer = 0.4f;
@@ -558,8 +670,6 @@ public class FarmBotController : MonoBehaviour
                 }
             }
         }
-
-        // Fallback if player didn't place END IF: skip just the next single block
         CurrentBlockIndex = ifIndex + 1;
         AdvanceToNextBlock();
     }
@@ -570,19 +680,44 @@ public class FarmBotController : MonoBehaviour
         var sm = ShopManager.Instance;
         if (fm == null) return false;
 
+        ChickenCoop coop = sm != null ? sm.chickenCoop : null;
+        CowBarn barn = sm != null ? sm.cowBarn : CowBarn.Instance;
+
         return instr.blockType switch
         {
             BlockType.IfAnyPlotReady => FindFirstPlot(p => p.IsReady()) != null,
             BlockType.IfAnyPlotEmpty => FindFirstPlot(p => p.IsEmpty()) != null,
-            BlockType.IfCoopEggsAtLeast => sm != null && sm.chickenCoop != null && sm.chickenCoop.GetEggCount() >= instr.paramValue,
-            BlockType.IfRiceStockAtLeast => fm.riceCount >= instr.paramValue,
-            BlockType.IfEggStockAtLeast => fm.eggCount >= instr.paramValue,
-            BlockType.IfRicePriceAtLeast => fm.riceSellPrice >= instr.paramValue,
-            BlockType.IfEggPriceAtLeast => fm.eggSellPrice >= instr.paramValue,
+            BlockType.IfChickensHungry => coop != null && coop.IsHungry,
+            BlockType.IfCowsHungry => barn != null && barn.IsUnlocked && barn.IsHungry,
+            BlockType.IfCoopEggsAtLeast => coop != null && coop.GetEggCount() >= instr.paramValue,
+            BlockType.IfBarnMilkAtLeast => barn != null && barn.IsUnlocked && barn.GetMilkCount() >= instr.paramValue,
+            BlockType.IfSeedCountBelow => fm.GetSeedCount(instr.TargetAsCrop) < instr.paramValue,
+            BlockType.IfStockAtLeast => GetItemStock(fm, instr.TargetEnum) >= instr.paramValue,
+            BlockType.IfSellPriceAtLeast => GetItemSellPrice(fm, instr.TargetEnum) >= instr.paramValue,
             BlockType.IfMoneyAtLeast => fm.money >= instr.paramValue,
             _ => false
         };
     }
+
+    private static int GetItemStock(FarmManager fm, FarmItemTarget item) => item switch
+    {
+        FarmItemTarget.Rice => fm.riceCount,
+        FarmItemTarget.Corn => fm.cornCount,
+        FarmItemTarget.Durian => fm.durianCount,
+        FarmItemTarget.Egg => fm.eggCount,
+        FarmItemTarget.Milk => fm.milkCount,
+        _ => 0
+    };
+
+    private static int GetItemSellPrice(FarmManager fm, FarmItemTarget item) => item switch
+    {
+        FarmItemTarget.Rice => fm.riceSellPrice,
+        FarmItemTarget.Corn => fm.cornSellPrice,
+        FarmItemTarget.Durian => fm.durianSellPrice,
+        FarmItemTarget.Egg => fm.eggSellPrice,
+        FarmItemTarget.Milk => fm.milkSellPrice,
+        _ => 0
+    };
 
     private static FarmPlot FindFirstPlot(Predicate<FarmPlot> match)
     {
@@ -606,8 +741,6 @@ public class FarmBotController : MonoBehaviour
     private void UpdateWorldLabel(string text)
     {
         if (botWorldLabel != null)
-        {
             botWorldLabel.text = text;
-        }
     }
 }

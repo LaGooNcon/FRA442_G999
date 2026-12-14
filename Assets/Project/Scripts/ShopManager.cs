@@ -9,21 +9,27 @@ public class ShopManager : MonoBehaviour
     [Header("Scene References")]
     public List<FarmPlot> allPlots = new List<FarmPlot>();
     public ChickenCoop chickenCoop;
+    public CowBarn cowBarn;
 
     public int UnlockedPlotCount { get; private set; } = 1;
     public int CropUpgradeLevel { get; private set; } = 1;
     public int CoopUpgradeLevel { get; private set; } = 1;
+    public bool IsCowUnlocked { get; private set; } = false;
+    public int CowUpgradeLevel { get; private set; } = 1;
     public bool IsBotUnlocked { get; private set; } = false;
     public int BotUpgradeLevel { get; private set; } = 1;
 
     private static readonly int[] PlotUnlockCosts = { 50, 80, 120, 170, 230 };
-    private static readonly int[] CropUpgradeCosts = { 60, 120, 200 };
+    private static readonly int[] CropUpgradeCosts = { 65, 130, 220 };
     private static readonly int[] CoopUpgradeCosts = { 75, 140, 220 };
-    private const int BotUnlockCost = 100;
+    public const int CowUnlockCost = 180;
+    private static readonly int[] CowUpgradeCosts = { 110, 190, 280 };
+    public const int BotUnlockCost = 100;
     private static readonly int[] BotUpgradeCosts = { 90, 160 };
 
     public const int MaxCropLevel = 4;
     public const int MaxCoopLevel = 4;
+    public const int MaxCowLevel = 4;
     public const int MaxBotLevel = 3;
 
     public event Action OnShopStateChanged;
@@ -40,11 +46,11 @@ public class ShopManager : MonoBehaviour
 
     private void Start()
     {
-        RefreshPlotListIfEmpty();
+        RefreshReferences();
         ApplyStateToWorld();
     }
 
-    public void RefreshPlotListIfEmpty()
+    public void RefreshReferences()
     {
         if (allPlots == null) allPlots = new List<FarmPlot>();
         allPlots.RemoveAll(p => p == null);
@@ -55,10 +61,8 @@ public class ShopManager : MonoBehaviour
             allPlots.Sort((a, b) => a.plotIndex.CompareTo(b.plotIndex));
         }
 
-        if (chickenCoop == null)
-        {
-            chickenCoop = FindAnyObjectByType<ChickenCoop>();
-        }
+        if (chickenCoop == null) chickenCoop = FindAnyObjectByType<ChickenCoop>();
+        if (cowBarn == null) cowBarn = FindAnyObjectByType<CowBarn>();
     }
 
     public int MaxPlotCount => Mathf.Max(1, allPlots != null && allPlots.Count > 0 ? allPlots.Count : 6);
@@ -82,6 +86,14 @@ public class ShopManager : MonoBehaviour
         return CoopUpgradeCosts[CoopUpgradeLevel - 1];
     }
 
+    public int GetCowUnlockCost() => IsCowUnlocked ? -1 : CowUnlockCost;
+
+    public int GetNextCowUpgradeCost()
+    {
+        if (!IsCowUnlocked || CowUpgradeLevel >= MaxCowLevel) return -1;
+        return CowUpgradeCosts[CowUpgradeLevel - 1];
+    }
+
     public int GetBotUnlockCost() => IsBotUnlocked ? -1 : BotUnlockCost;
 
     public int GetNextBotUpgradeCost()
@@ -93,9 +105,9 @@ public class ShopManager : MonoBehaviour
     public float GetCropGrowMultiplier() => CropUpgradeLevel switch
     {
         1 => 1.0f,
-        2 => 0.80f,
-        3 => 0.64f,
-        _ => 0.50f
+        2 => 0.82f,
+        3 => 0.66f,
+        _ => 0.52f
     };
 
     public int GetCropBonusYield() => CropUpgradeLevel switch
@@ -108,16 +120,16 @@ public class ShopManager : MonoBehaviour
 
     public float GetBotMoveSpeed() => BotUpgradeLevel switch
     {
-        1 => 9f,
-        2 => 14f,
-        _ => 20f
+        1 => 10f,
+        2 => 15f,
+        _ => 22f
     };
 
     public float GetBotActionDelay() => BotUpgradeLevel switch
     {
-        1 => 0.45f,
-        2 => 0.28f,
-        _ => 0.15f
+        1 => 0.40f,
+        2 => 0.25f,
+        _ => 0.14f
     };
 
     public bool TryBuyNextPlot()
@@ -153,6 +165,28 @@ public class ShopManager : MonoBehaviour
         return true;
     }
 
+    public bool TryUnlockCowBarn()
+    {
+        if (IsCowUnlocked || FarmManager.Instance == null) return false;
+        if (!FarmManager.Instance.TrySpendUpgrade(CowUnlockCost)) return false;
+
+        IsCowUnlocked = true;
+        CowUpgradeLevel = 1;
+        ApplyStateToWorld();
+        return true;
+    }
+
+    public bool TryBuyCowUpgrade()
+    {
+        int cost = GetNextCowUpgradeCost();
+        if (cost < 0 || FarmManager.Instance == null) return false;
+        if (!FarmManager.Instance.TrySpendUpgrade(cost)) return false;
+
+        CowUpgradeLevel++;
+        ApplyStateToWorld();
+        return true;
+    }
+
     public bool TryUnlockBot()
     {
         if (IsBotUnlocked || FarmManager.Instance == null) return false;
@@ -174,12 +208,17 @@ public class ShopManager : MonoBehaviour
         return true;
     }
 
-    public void ApplyLoadedState(int unlockedPlots, int cropLevel, int coopLevel, bool botUnlocked, int botLevel)
+    public void ApplyLoadedState(
+        int unlockedPlots, int cropLevel, int coopLevel,
+        bool cowUnlocked, int cowLevel,
+        bool botUnlocked, int botLevel)
     {
-        RefreshPlotListIfEmpty();
+        RefreshReferences();
         UnlockedPlotCount = Mathf.Clamp(unlockedPlots, 1, MaxPlotCount);
         CropUpgradeLevel = Mathf.Clamp(cropLevel, 1, MaxCropLevel);
         CoopUpgradeLevel = Mathf.Clamp(coopLevel, 1, MaxCoopLevel);
+        IsCowUnlocked = cowUnlocked;
+        CowUpgradeLevel = Mathf.Clamp(cowLevel, 1, MaxCowLevel);
         IsBotUnlocked = botUnlocked;
         BotUpgradeLevel = Mathf.Clamp(botLevel, 1, MaxBotLevel);
         ApplyStateToWorld();
@@ -187,7 +226,7 @@ public class ShopManager : MonoBehaviour
 
     public void ApplyStateToWorld()
     {
-        RefreshPlotListIfEmpty();
+        RefreshReferences();
 
         for (int i = 0; i < allPlots.Count; i++)
         {
@@ -206,6 +245,11 @@ public class ShopManager : MonoBehaviour
         if (chickenCoop != null)
         {
             chickenCoop.ApplyUpgradeLevel(CoopUpgradeLevel);
+        }
+
+        if (cowBarn != null)
+        {
+            cowBarn.ApplyState(IsCowUnlocked, CowUpgradeLevel);
         }
 
         OnShopStateChanged?.Invoke();
