@@ -152,6 +152,7 @@ public class FarmPlot : MonoBehaviour, IPointerClickHandler
         growTimer = 0f;
         lastDisplayedSecond = -1;
         UpdateVisual();
+        FarmFeedbackAnimator.Instance?.PlayPlantCrop(transform.position, bedRenderer != null ? bedRenderer.transform : transform);
         return true;
     }
 
@@ -159,10 +160,13 @@ public class FarmPlot : MonoBehaviour, IPointerClickHandler
     {
         if (!isUnlocked || CurrentState != PlotState.Ready || FarmManager.Instance == null) return false;
 
-        FarmManager.Instance.AddCrop(CurrentCropType, EffectiveHarvestYield);
+        CropType harvestedCrop = CurrentCropType;
+        int yieldAmount = EffectiveHarvestYield;
+        FarmManager.Instance.AddCrop(harvestedCrop, yieldAmount);
         CurrentState = PlotState.Empty;
         growTimer = 0f;
         UpdateVisual();
+        FarmFeedbackAnimator.Instance?.PlayHarvestCrop(transform.position, harvestedCrop, yieldAmount, bedRenderer != null ? bedRenderer.transform : transform);
         return true;
     }
 

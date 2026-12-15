@@ -254,6 +254,7 @@ public class CowBarn : MonoBehaviour
         feedRemainingSeconds = feedDurationSeconds;
         lastDisplayedFeedSec = -1;
         RefreshVisuals();
+        FarmFeedbackAnimator.Instance?.PlayFeedAnimals(transform.position, CropType.Corn, GetActiveCowVisualTransforms());
         return true;
     }
 
@@ -267,7 +268,22 @@ public class CowBarn : MonoBehaviour
         storedMilk = 0;
         FarmManager.Instance.AddMilk(collected);
         RefreshVisuals();
+        FarmFeedbackAnimator.Instance?.PlayCollectMilk(transform.position, collected, GetActiveCowVisualTransforms());
         return collected;
+    }
+
+    private List<Transform> GetActiveCowVisualTransforms()
+    {
+        var list = new List<Transform>();
+        for (int i = 0; i < spawnedCows.Count; i++)
+        {
+            var cow = spawnedCows[i];
+            if (cow == null || !cow.activeInHierarchy) continue;
+            // Animate child visual ("piggy") so hopping never fights PastureCowRoamer root movement
+            Transform visual = cow.transform.Find("piggy");
+            list.Add(visual != null ? visual : cow.transform);
+        }
+        return list;
     }
 
     public void RefreshVisuals()

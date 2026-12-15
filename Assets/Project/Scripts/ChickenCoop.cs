@@ -124,6 +124,7 @@ public class ChickenCoop : MonoBehaviour
         feedRemainingSeconds = feedDurationSeconds;
         lastDisplayedFeedSec = -1;
         RefreshVisuals();
+        FarmFeedbackAnimator.Instance?.PlayFeedAnimals(transform.position, CropType.Rice, GetActiveChickenTransforms());
         return true;
     }
 
@@ -181,7 +182,22 @@ public class ChickenCoop : MonoBehaviour
         storedEggs = 0;
         FarmManager.Instance.AddEggs(collected);
         RefreshVisuals();
+        FarmFeedbackAnimator.Instance?.PlayCollectEggs(transform.position, collected, GetActiveChickenTransforms());
         return collected;
+    }
+
+    private List<Transform> GetActiveChickenTransforms()
+    {
+        var list = new List<Transform>();
+        for (int i = 0; i < transform.childCount; i++)
+        {
+            Transform c = transform.GetChild(i);
+            if (c != null && c.gameObject.activeInHierarchy && c.name.StartsWith("Chicken_"))
+            {
+                list.Add(c);
+            }
+        }
+        return list;
     }
 
     public void RefreshVisuals()
